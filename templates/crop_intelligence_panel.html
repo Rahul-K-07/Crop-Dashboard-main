@@ -1,0 +1,178 @@
+<div class="crop-intel-container">
+  <h2 class="crop-intel-title"><i class="fas fa-leaf"></i> Crop Insights & Analytics</h2>
+  <div class="row crop-intel-form">
+    <div class="col-md-3">
+      <label>State</label>
+      <input type="text" id="ci-state" class="form-control intel-inp" placeholder="e.g. Karnataka">
+    </div>
+    <div class="col-md-3">
+      <label>District</label>
+      <input type="text" id="ci-district" class="form-control intel-inp" placeholder="e.g. Belgaum">
+    </div>
+    <div class="col-md-3">
+      <label>Crop</label>
+      <input type="text" id="ci-crop" class="form-control intel-inp" placeholder="e.g. Rice">
+    </div>
+    <div class="col-md-3">
+      <label>Season</label>
+      <input type="text" id="ci-season" class="form-control intel-inp" placeholder="e.g. Kharif">
+    </div>
+  </div>
+  <div class="intel-btn-bar my-3">
+    <button class="intel-api-btn btn-blue" onclick="fetchCropPerformance()"><i class="fas fa-chart-line"></i> Crop Performance Trend</button>
+    <button class="intel-api-btn btn-green" onclick="fetchTopEfficientCrops()"><i class="fas fa-trophy"></i> Top Efficient Crops</button>
+    <button class="intel-api-btn btn-yellow" onclick="fetchSeasonalSuitability()"><i class="fas fa-calendar"></i> Seasonal Suitability</button>
+    <button class="intel-api-btn btn-red" onclick="fetchCropRisk()"><i class="fas fa-exclamation-triangle"></i> Crop Risk</button>
+  </div>
+  <div id="ci-results" class="intel-results card mb-3"></div>
+</div>
+<script>
+function getCiInputs() {
+    return {
+        state: document.getElementById('ci-state').value.trim(),
+        district: document.getElementById('ci-district').value.trim(),
+        crop: document.getElementById('ci-crop').value.trim(),
+        season: document.getElementById('ci-season').value.trim(),
+    };
+}
+function colorRisk(risk) {
+  if (risk === 'low') return 'green';
+  if (risk === 'medium') return 'orange';
+  if (risk === 'high') return 'red';
+  return 'gray';
+}
+function fetchCropPerformance() {
+    let {state, district, crop} = getCiInputs();
+    if (!state || !district) { showError('State and district are required'); return; }
+    showLoading();
+    let url = `/api/crop-performance?state=${encodeURIComponent(state)}&district=${encodeURIComponent(district)}`;
+    if (crop) url += `&crop=${encodeURIComponent(crop)}`;
+    fetch(url).then(r=>r.json()).then(data => {
+      if(data.trend && data.trend.length > 0) {
+        let table = `<h5>Production & Yield by Year</h5><table class='intel-table'><tr><th>Year</th><th>Production (tonnes)</th><th>Yield (t/ha)</th></tr>`;
+        for(const d of data.trend) table += `<tr><td>${d.year}</td><td>${d.production_tonnes.toFixed(2)}</td><td>${d.yield.toFixed(2)}</td></tr>`;
+        table += '</table>';
+        document.getElementById('ci-results').innerHTML = table;
+      } else showError('No data found for this selection.');
+    }).catch(err => {
+      console.error('Error:', err);
+      showError('Failed to load data. Please try again.');
+    });
+}
+function fetchTopEfficientCrops() {
+    let {state, district} = getCiInputs();
+    if (!state || !district) { showError('State and district are required'); return; }
+    showLoading();
+    fetch(`/api/top-efficient-crops?state=${encodeURIComponent(state)}&district=${encodeURIComponent(district)}`)
+      .then(r=>r.json()).then(data => {
+        if(data.top_crops && data.top_crops.length > 0) {
+          let table = `<h5>Top Efficient Crops (by yield)</h5><table class='intel-table'><tr><th>Crop</th><th>Yield (t/ha)</th></tr>`;
+          for(const d of data.top_crops) table += `<tr><td>${d.crop}</td><td>${d.yield.toFixed(2)}</td></tr>`;
+          table += '</table>';
+          document.getElementById('ci-results').innerHTML = table;
+        } else showError('No crops found for this selection.');
+      }).catch(err => {
+        console.error('Error:', err);
+        showError('Failed to load data. Please try again.');
+      });
+}
+function fetchSeasonalSuitability() {
+    let {state, district, season} = getCiInputs();
+    if (!state || !district || !season) { showError('State, district, and season are required'); return; }
+    showLoading();
+    fetch(`/api/seasonal-suitability?state=${encodeURIComponent(state)}&district=${encodeURIComponent(district)}&season=${encodeURIComponent(season)}`)
+      .then(r=>r.json()).then(data => {
+        if(data.best_crops && data.best_crops.length > 0) {
+          let table = `<h5>Best Crops for ${season}</h5><table class='intel-table'><tr><th>Crop</th><th>Avg Yield (t/ha)</th><th>Prod Variance</th></tr>`;
+          for(const d of data.best_crops) table += `<tr><td>${d.crop}</td><td>${d.avg_yield.toFixed(2)}</td><td>${d.production_variance.toFixed(1)}</td></tr>`;
+          table += '</table>';
+          document.getElementById('ci-results').innerHTML = table;
+        } else showError('No crops found for this season/location.');
+      }).catch(err => {
+        console.error('Error:', err);
+        showError('Failed to load data. Please try again.');
+      });
+}
+function fetchCropRisk() {
+    let {state, district, crop} = getCiInputs();
+    if (!state || !district || !crop) { showError('State, district, and crop are required'); return; }
+    showLoading();
+    fetch(`/api/crop-risk?state=${encodeURIComponent(state)}&district=${encodeURIComponent(district)}&crop=${encodeURIComponent(crop)}`)
+      .then(r=>r.json()).then(data => {
+        let risk = data.risk_level ? data.risk_level : 'N/A';
+        let color = colorRisk(risk);
+        let html = `<div class='intel-risk'><span class='label'>Risk Level:</span> <b style='color:${color};text-transform:uppercase'>${risk}</b>`;
+        if('variance' in data && data.variance!=null) html += `<br><span class='label'>Variance:</span> <b>${data.variance.toFixed(1)}</b>`;
+        html += '</div>';
+        document.getElementById('ci-results').innerHTML = html;
+      }).catch(err => {
+        console.error('Error:', err);
+        showError('Failed to load data. Please try again.');
+      });
+}
+function showLoading() {
+  document.getElementById('ci-results').innerHTML = `<div class='intel-loading'><i class="fas fa-spinner fa-spin"></i> Loading...</div>`;
+}
+function showError(msg) {
+  document.getElementById('ci-results').innerHTML = `<div class='intel-error'><i class="fas fa-exclamation-circle"></i> ${msg}</div>`;
+}
+</script>
+<style>
+.crop-intel-container {
+  background: #fffef9;
+  border-radius: 16px;
+  padding: 24px 22px;
+  box-shadow: 0 4px 32px 0 rgba(56,90,70,.10);
+  margin: 0 2vw 2vw 2vw;
+}
+.crop-intel-title {
+  color: #44753b;
+  font-weight: 700;
+  margin-bottom: 28px;
+  letter-spacing: 0.03em;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.crop-intel-form {
+  gap: 5px;
+  margin-bottom: 15px;
+}
+.intel-btn-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.intel-api-btn {
+  font-weight: 600;
+  border-radius: 5px;
+  padding: 0.48em 1.2em;
+  margin-right: 4px;
+  box-shadow: 0 1px 4px #eee;
+  border: none;
+  transition: all 0.18s;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor:pointer;
+}
+.btn-blue { background: #2a73e6;}
+.btn-blue:hover { background: #1955a6;}
+.btn-green { background: #36b37e;}
+.btn-green:hover { background: #297e5a;}
+.btn-yellow { background: #e6c700; color:#333;}
+.btn-yellow:hover { background: #bfa600; }
+.btn-red { background: #eb4f59;}
+.btn-red:hover { background: #9d2830;}
+.intel-table {
+  width: 100%; margin: 14px 0; border-collapse: collapse; background: #fcf6ee;
+}
+.intel-table th, .intel-table td { border: 1px solid #eee; padding: 7px 12px; text-align: left; }
+.intel-table th { background: #fde9c6;font-weight:700;letter-spacing:0.5px;}
+.intel-risk { margin: 12px 0 7px 0; font-size: 1.2em;}
+.intel-error {color: #ab1d13; padding:9px 0;}
+.intel-loading {color: #2a73e6; padding:9px 0; text-align:center;}
+.intel-loading i {margin-right:8px;}
+</style>
+
